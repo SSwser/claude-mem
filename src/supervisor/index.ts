@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync } from 'fs';
-import { homedir } from 'os';
 import path from 'path';
 import { logger } from '../utils/logger.js';
+import { resolveDataDir } from '../shared/paths.js';
 import {
   getProcessRegistry,
   verifyPidFileOwnership,
@@ -12,7 +12,7 @@ import {
 import { runShutdownCascade } from './shutdown.js';
 import { startHealthChecker, stopHealthChecker } from './health-checker.js';
 
-const DATA_DIR = path.join(homedir(), '.claude-mem');
+const DATA_DIR = resolveDataDir();
 const PID_FILE = path.join(DATA_DIR, 'worker.pid');
 
 interface ValidateWorkerPidOptions {

@@ -5,7 +5,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { homedir } from 'os';
+import { resolveDataDir } from '../shared/paths.js';
 
 export enum LogLevel {
   DEBUG = 0,
@@ -59,10 +59,6 @@ interface LogContext {
   [key: string]: any;
 }
 
-// NOTE: This default must match DEFAULT_DATA_DIR in src/shared/SettingsDefaultsManager.ts
-// Inlined here to avoid circular dependency with SettingsDefaultsManager
-const DEFAULT_DATA_DIR = join(homedir(), '.claude-mem');
-
 class Logger {
   private level: LogLevel | null = null;
   private useColor: boolean;
@@ -83,9 +79,7 @@ class Logger {
     this.logFileInitialized = true;
 
     try {
-      // Use default data directory to avoid circular dependency with SettingsDefaultsManager
-      // The log directory is always based on the default, not user settings
-      const logsDir = join(DEFAULT_DATA_DIR, 'logs');
+      const logsDir = join(resolveDataDir(), 'logs');
 
       // Ensure logs directory exists
       if (!existsSync(logsDir)) {
@@ -109,8 +103,7 @@ class Logger {
   private getLevel(): LogLevel {
     if (this.level === null) {
       try {
-        // Read settings file directly to avoid circular dependency
-        const settingsPath = join(DEFAULT_DATA_DIR, 'settings.json');
+        const settingsPath = join(resolveDataDir(), 'settings.json');
         if (existsSync(settingsPath)) {
           const settingsData = readFileSync(settingsPath, 'utf-8');
           const settings = JSON.parse(settingsData);
