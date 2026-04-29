@@ -20,7 +20,7 @@ import os from 'os';
 import fs from 'fs';
 import { logger } from '../../utils/logger.js';
 import { SettingsDefaultsManager } from '../../shared/SettingsDefaultsManager.js';
-import { USER_SETTINGS_PATH } from '../../shared/paths.js';
+import { resolveDataDir, USER_SETTINGS_PATH } from '../../shared/paths.js';
 import { sanitizeEnv } from '../../supervisor/env-sanitizer.js';
 import { getSupervisor } from '../../supervisor/index.js';
 
@@ -28,8 +28,15 @@ const CHROMA_MCP_CLIENT_NAME = 'claude-mem-chroma';
 const CHROMA_MCP_CLIENT_VERSION = '1.0.0';
 const MCP_CONNECTION_TIMEOUT_MS = 30_000;
 const RECONNECT_BACKOFF_MS = 10_000; // Don't retry connections faster than this after failure
-const DEFAULT_CHROMA_DATA_DIR = path.join(os.homedir(), '.claude-mem', 'chroma');
 const CHROMA_SUPERVISOR_ID = 'chroma-mcp';
+
+function getCurrentChromaDataDir(): string {
+  return path.join(resolveDataDir(), 'chroma');
+}
+
+function getCurrentCombinedCertPath(): string {
+  return path.join(resolveDataDir(), 'combined_certs.pem');
+}
 
 /**
  * Pinned chroma-mcp version for deterministic installs.
@@ -258,7 +265,7 @@ export class ChromaMcpManager {
       '--python', pythonVersion,
       `chroma-mcp==${CHROMA_MCP_PINNED_VERSION}`,
       '--client-type', 'persistent',
-      '--data-dir', DEFAULT_CHROMA_DATA_DIR.replace(/\\/g, '/')
+      '--data-dir', getCurrentChromaDataDir().replace(/\\/g, '/')
     ];
   }
 
@@ -476,7 +483,7 @@ export class ChromaMcpManager {
    * Returns the path to the combined cert file, or undefined if not needed/available.
    */
   private getCombinedCertPath(): string | undefined {
-    const combinedCertPath = path.join(os.homedir(), '.claude-mem', 'combined_certs.pem');
+    const combinedCertPath = getCurrentCombinedCertPath();
 
     if (fs.existsSync(combinedCertPath)) {
       const stats = fs.statSync(combinedCertPath);

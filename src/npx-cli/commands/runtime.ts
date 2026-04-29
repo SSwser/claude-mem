@@ -1,5 +1,5 @@
 /**
- * Runtime command routing for `npx claude-mem start|stop|restart|status|search|transcript`.
+ * Runtime command routing for `npx claude-mem start|stop|restart|status|search|repair|transcript`.
  *
  * These commands delegate to the installed plugin's worker-service.cjs via Bun,
  * or hit the worker's HTTP API directly (for `search`).
@@ -147,6 +147,13 @@ export function runAdoptCommand(extraArgs: string[] = []): void {
  */
 export function runCleanupCommand(extraArgs: string[] = []): void {
   spawnBunWorkerCommand('cleanup', extraArgs);
+}
+
+/**
+ * Run repair commands via worker-service.cjs.
+ */
+export function runRepairCommand(extraArgs: string[] = []): void {
+  spawnBunWorkerCommand('repair', extraArgs);
 }
 
 /**

@@ -13,7 +13,7 @@
  */
 import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
-import { SettingsDefaultsManager } from '../../shared/SettingsDefaultsManager.js';
+import { resolveDataDir } from '../../shared/paths.js';
 import { logger } from '../../utils/logger.js';
 
 export type DocKind = 'observations' | 'summaries' | 'prompts';
@@ -26,9 +26,12 @@ export interface ProjectWatermarks {
 
 const ZERO: ProjectWatermarks = { observations: 0, summaries: 0, prompts: 0 };
 
+function getCurrentDataDir(): string {
+  return resolveDataDir();
+}
+
 function statePath(): string {
-  const dataDir = SettingsDefaultsManager.get('CLAUDE_MEM_DATA_DIR');
-  return join(dataDir, 'chroma-sync-state.json');
+  return join(getCurrentDataDir(), 'chroma-sync-state.json');
 }
 
 let cache: Record<string, ProjectWatermarks> | null = null;
@@ -58,7 +61,7 @@ function load(): Record<string, ProjectWatermarks> {
 function persist(): void {
   if (!cache) return;
   const path = statePath();
-  const dataDir = SettingsDefaultsManager.get('CLAUDE_MEM_DATA_DIR');
+  const dataDir = getCurrentDataDir();
   if (!existsSync(dataDir)) mkdirSync(dataDir, { recursive: true });
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, JSON.stringify(cache, null, 2), 'utf8');

@@ -54,6 +54,9 @@ ${pc.bold('Runtime Commands')} (requires Bun, delegates to installed plugin):
   ${pc.cyan('npx claude-mem search <query>')}       Search observations
   ${pc.cyan('npx claude-mem adopt [--dry-run] [--branch <name>]')}    Stamp merged worktrees into parent project
   ${pc.cyan('npx claude-mem cleanup [--dry-run]')}    Run one-time v12.4.3 pollution cleanup (or preview counts)
+  ${pc.cyan('npx claude-mem repair diagnose [--deep] [--json]')}    Inspect SQLite and Chroma repair readiness
+  ${pc.cyan('npx claude-mem repair compact [--apply] [--json]')}    Preview or compact the live SQLite database
+  ${pc.cyan('npx claude-mem repair migrate [--apply] [--sqlite-only|--chroma-only] [--json]')}    Repair SQLite schema and rebuild Chroma state
   ${pc.cyan('npx claude-mem transcript watch')}     Start transcript watcher
 
 ${pc.bold('IDE Identifiers')}:
@@ -158,6 +161,21 @@ async function main(): Promise<void> {
     case 'cleanup': {
       const { runCleanupCommand } = await import('./commands/runtime.js');
       runCleanupCommand(args.slice(1));
+      break;
+    }
+
+    // -- Repair ------------------------------------------------------------
+    case 'repair': {
+      const subCommand = args[1]?.toLowerCase();
+      if (!subCommand) {
+        console.error(`Usage: npx claude-mem repair diagnose [--deep] [--json]`);
+        console.error(`   or: npx claude-mem repair compact [--apply] [--json]`);
+        console.error(`   or: npx claude-mem repair migrate [--apply] [--sqlite-only|--chroma-only] [--json]`);
+        process.exit(1);
+      }
+
+      const { runRepairCommand } = await import('./commands/runtime.js');
+      runRepairCommand(args.slice(1));
       break;
     }
 

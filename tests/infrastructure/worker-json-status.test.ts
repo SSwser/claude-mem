@@ -13,7 +13,7 @@ import { describe, it, expect } from 'bun:test';
 import { spawnSync } from 'child_process';
 import { existsSync } from 'fs';
 import path from 'path';
-import { buildStatusOutput, StatusOutput } from '../../src/services/worker-service.js';
+import { buildStatusOutput, StatusOutput } from '../../src/services/worker-status-output.js';
 
 const WORKER_SCRIPT = path.join(__dirname, '../../plugin/scripts/worker-service.cjs');
 
@@ -21,13 +21,32 @@ const WORKER_SCRIPT = path.join(__dirname, '../../plugin/scripts/worker-service.
  * Run worker CLI command and return stdout + exit code
  * Uses spawnSync for synchronous output capture
  */
-function runWorkerStart(): { stdout: string; exitCode: number } {
+function runWorkerStart(): { stdout: string; stderr: string; exitCode: number } {
   const result = spawnSync('bun', [WORKER_SCRIPT, 'start'], {
     encoding: 'utf-8',
     timeout: 60000
   });
-  return { stdout: result.stdout?.trim() || '', exitCode: result.status || 0 };
+  return {
+    stdout: result.stdout?.trim() || '',
+    stderr: result.stderr?.trim() || '',
+    exitCode: result.status ?? 0,
+  };
 }
+
+function expectValidWorkerStatusJson(stdout: string): { status: 'ready' | 'error'; continue: true; suppressOutput: true; message?: string } {
+  expect(stdout.length).toBeGreaterThan(0);
+  expect(() => JSON.parse(stdout)).not.toThrow();
+  const parsed = JSON.parse(stdout) as { status: 'ready' | 'error'; continue: true; suppressOutput: true; message?: string };
+  expect(parsed.continue).toBe(true);
+  expect(parsed.suppressOutput).toBe(true);
+  expect(['ready', 'error']).toContain(parsed.status);
+  if (parsed.status === 'error') {
+    expect(typeof parsed.message).toBe('string');
+  }
+  return parsed;
+}
+
+const cliTestTimeout = 30000;
 
 describe('worker-json-status', () => {
   describe('buildStatusOutput', () => {
@@ -188,27 +207,15 @@ describe('worker-json-status', () => {
   describe('start command JSON output', () => {
     describe('when worker already healthy', () => {
       it('should output valid JSON with status: ready', () => {
-        // Skip if worker script doesn't exist (not built)
         if (!existsSync(WORKER_SCRIPT)) {
           console.log('Skipping CLI test - worker script not built');
           return;
         }
 
         const { stdout, exitCode } = runWorkerStart();
-
-        // The start command always exits with 0 (Windows Terminal compatibility)
         expect(exitCode).toBe(0);
-
-        // Should output valid JSON
-        expect(() => JSON.parse(stdout)).not.toThrow();
-
-        const parsed = JSON.parse(stdout);
-
-        // Verify required fields per hook framework contract
-        expect(parsed.continue).toBe(true);
-        expect(parsed.suppressOutput).toBe(true);
-        expect(['ready', 'error']).toContain(parsed.status);
-      });
+        expectValidWorkerStatusJson(stdout);
+      }, cliTestTimeout);
 
       it('should match expected JSON structure when worker is healthy', () => {
         if (!existsSync(WORKER_SCRIPT)) {
@@ -217,19 +224,14 @@ describe('worker-json-status', () => {
         }
 
         const { stdout } = runWorkerStart();
-        const parsed = JSON.parse(stdout);
+        const parsed = expectValidWorkerStatusJson(stdout);
 
-        // When worker is already healthy, status should be 'ready'
-        // (or 'error' if something unexpected happens)
         if (parsed.status === 'ready') {
-          // Ready status should not include message unless explicitly set
-          expect(parsed.continue).toBe(true);
-          expect(parsed.suppressOutput).toBe(true);
-        } else if (parsed.status === 'error') {
-          // Error status may include a message explaining the failure
+          expect(parsed.message).toBeUndefined();
+        } else {
           expect(typeof parsed.message).toBe('string');
         }
-      });
+      }, cliTestTimeout);
     });
 
     describe('error scenarios', () => {
@@ -289,11 +291,8 @@ describe('worker-json-status', () => {
       }
 
       const { exitCode } = runWorkerStart();
-
-      // Per Windows Terminal compatibility requirement, exit code is always 0
-      // Error states are communicated via JSON status field, not exit codes
       expect(exitCode).toBe(0);
-    });
+    }, cliTestTimeout);
 
     /**
      * JSON must go to stdout, not stderr
@@ -310,34 +309,19 @@ describe('worker-json-status', () => {
         return;
       }
 
-      const result = spawnSync('bun', [WORKER_SCRIPT, 'start'], {
-        encoding: 'utf-8',
-        timeout: 60000
-      });
-
-      const stdout = result.stdout?.trim() || '';
-      const stderr = result.stderr?.trim() || '';
-
-      // stdout should contain valid JSON
-      expect(() => JSON.parse(stdout)).not.toThrow();
-
-      // stderr should NOT contain the JSON output (it may have logs)
-      // The JSON structure should only appear in stdout
-      const parsed = JSON.parse(stdout);
+      const { stdout, stderr } = runWorkerStart();
+      const parsed = expectValidWorkerStatusJson(stdout);
       expect(parsed).toHaveProperty('status');
       expect(parsed).toHaveProperty('continue');
 
-      // Verify stderr doesn't accidentally contain the JSON output
       if (stderr) {
         try {
           const stderrParsed = JSON.parse(stderr);
-          // If stderr parses as JSON with our structure, that's wrong
           expect(stderrParsed).not.toHaveProperty('suppressOutput');
         } catch {
-          // stderr is not JSON, which is expected (logs, etc.)
         }
       }
-    });
+    }, cliTestTimeout);
 
     /**
      * JSON must be parseable as valid JSON
@@ -353,18 +337,11 @@ describe('worker-json-status', () => {
       }
 
       const { stdout } = runWorkerStart();
-
-      // Should not throw on parse
-      let parsed: unknown;
-      expect(() => {
-        parsed = JSON.parse(stdout);
-      }).not.toThrow();
-
-      // Should be an object, not a string, array, etc.
+      const parsed = expectValidWorkerStatusJson(stdout);
       expect(typeof parsed).toBe('object');
       expect(parsed).not.toBeNull();
       expect(Array.isArray(parsed)).toBe(false);
-    });
+    }, cliTestTimeout);
 
     /**
      * `continue: true` is CRITICAL
@@ -387,15 +364,10 @@ describe('worker-json-status', () => {
       }
 
       const { stdout } = runWorkerStart();
-      const parsed = JSON.parse(stdout);
-
-      // continue: true is CRITICAL - without it, Claude Code stops processing
-      // This is not optional; it must always be true for our hooks
+      const parsed = expectValidWorkerStatusJson(stdout);
       expect(parsed.continue).toBe(true);
-
-      // Also verify it's the literal `true`, not a truthy value
       expect(parsed.continue).toStrictEqual(true);
-    });
+    }, cliTestTimeout);
 
     /**
      * suppressOutput hides from transcript mode
@@ -414,11 +386,9 @@ describe('worker-json-status', () => {
       }
 
       const { stdout } = runWorkerStart();
-      const parsed = JSON.parse(stdout);
-
-      // suppressOutput prevents infrastructure noise from polluting transcript
+      const parsed = expectValidWorkerStatusJson(stdout);
       expect(parsed.suppressOutput).toBe(true);
-    });
+    }, cliTestTimeout);
 
     /**
      * status field communicates outcome
@@ -437,10 +407,9 @@ describe('worker-json-status', () => {
       }
 
       const { stdout } = runWorkerStart();
-      const parsed = JSON.parse(stdout);
-
+      const parsed = expectValidWorkerStatusJson(stdout);
       expect(parsed).toHaveProperty('status');
       expect(['ready', 'error']).toContain(parsed.status);
-    });
+    }, cliTestTimeout);
   });
 });

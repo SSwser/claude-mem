@@ -61,6 +61,9 @@ import {
 } from './infrastructure/HealthMonitor.js';
 import { performGracefulShutdown } from './infrastructure/GracefulShutdown.js';
 import { adoptMergedWorktrees, adoptMergedWorktreesForAllKnownRepos } from './infrastructure/WorktreeAdoption.js';
+import { runRepairCompact } from './infrastructure/repair/compact.js';
+import { runRepairDiagnose } from './infrastructure/repair/diagnose.js';
+import { runRepairMigrate } from './infrastructure/repair/migrate.js';
 
 // Server imports
 import { Server } from './server/Server.js';
@@ -115,29 +118,7 @@ import { KnowledgeAgent } from './worker/knowledge/KnowledgeAgent.js';
 // group so no descendants leak (Principle 5).
 import { getSdkProcessForSession, ensureSdkProcessExit } from '../supervisor/process-registry.js';
 
-/**
- * Build JSON status output for hook framework communication.
- * This is a pure function extracted for testability.
- *
- * @param status - 'ready' for successful startup, 'error' for failures
- * @param message - Optional error message (only included when provided)
- * @returns JSON object with continue, suppressOutput, status, and optionally message
- */
-export interface StatusOutput {
-  continue: true;
-  suppressOutput: true;
-  status: 'ready' | 'error';
-  message?: string;
-}
-
-export function buildStatusOutput(status: 'ready' | 'error', message?: string): StatusOutput {
-  return {
-    continue: true,
-    suppressOutput: true,
-    status,
-    ...(message && { message })
-  };
-}
+import { buildStatusOutput } from './worker-status-output.js';
 
 export class WorkerService implements WorkerRef {
   private server: Server;
@@ -1301,6 +1282,140 @@ async function main() {
         console.log('  Already applied (marker present) or skipped.');
       }
       process.exit(0);
+    }
+
+    case 'repair': {
+      const subcommand = process.argv[3];
+      const deep = process.argv.includes('--deep');
+      const json = process.argv.includes('--json');
+      const apply = process.argv.includes('--apply');
+      const sqliteOnly = process.argv.includes('--sqlite-only');
+      const chromaOnly = process.argv.includes('--chroma-only');
+
+      switch (subcommand) {
+        case 'diagnose': {
+          const report = await runRepairDiagnose({ deep, json });
+          if (json) {
+            console.log(JSON.stringify(report, null, 2));
+          } else {
+            console.log('\nclaude-mem repair diagnose');
+            console.log(`  Data dir:              ${report.dataDir}`);
+            console.log(`  DB path:               ${report.paths.dbPath}`);
+            console.log(`  Backups dir:           ${report.paths.backupsDir}`);
+            console.log(`  Chroma dir:            ${report.paths.chromaDir}`);
+            console.log(`  Chroma state:          ${report.paths.chromaStatePath}`);
+            console.log(`  Worker running:        ${report.workerRunning ? 'yes' : 'no'}`);
+            console.log(`  SQLite exists:         ${report.sqlite.exists ? 'yes' : 'no'}`);
+            console.log(`  SQLite quick_check:    ${report.sqlite.quickCheck ?? '(not available)'}`);
+            if (deep) {
+              console.log(`  SQLite integrity:      ${report.sqlite.integrityCheck ?? '(not available)'}`);
+            }
+            console.log(`  SQLite schema version: ${report.sqlite.schemaVersion ?? '(unknown)'}`);
+            console.log(`  Missing tables:        ${report.sqlite.missingTables.join(', ') || '(none)'}`);
+            console.log(`  Chroma dir exists:     ${report.chroma.dirExists ? 'yes' : 'no'}`);
+            console.log(`  Chroma state exists:   ${report.chroma.stateFileExists ? 'yes' : 'no'}`);
+            console.log(`  Chroma state valid:    ${report.chroma.stateFileValid ? 'yes' : 'no'}`);
+            console.log(`  Can compact:           ${report.readiness.canCompact ? 'yes' : 'no'}`);
+            console.log(`  Can migrate:           ${report.readiness.canMigrate ? 'yes' : 'no'}`);
+
+            if (report.warnings.length > 0) {
+              console.log('\nWarnings:');
+              for (const warning of report.warnings) {
+                console.log(`  - ${warning}`);
+              }
+            }
+
+            if (report.errors.length > 0) {
+              console.log('\nErrors:');
+              for (const error of report.errors) {
+                console.log(`  - ${error}`);
+              }
+            }
+          }
+          process.exit(report.errors.length > 0 ? 1 : 0);
+        }
+
+        case 'compact': {
+          const report = await runRepairCompact({ apply, json });
+          if (json) {
+            console.log(JSON.stringify(report, null, 2));
+          } else {
+            console.log(`\nclaude-mem repair compact ${report.apply ? '(apply)' : '(preview)'}`);
+            console.log(`  Data dir:              ${report.dataDir}`);
+            console.log(`  DB path:               ${report.paths.dbPath}`);
+            console.log(`  Backups dir:           ${report.paths.backupsDir}`);
+            console.log(`  Worker running:        ${report.workerRunning ? 'yes' : 'no'}`);
+            console.log(`  SQLite exists:         ${report.sqliteBefore.exists ? 'yes' : 'no'}`);
+            console.log(`  SQLite quick_check:    ${report.sqliteBefore.quickCheck ?? '(not available)'}`);
+            console.log(`  Backup path:           ${report.backupPath ?? '(not created)'}`);
+            console.log(`  Size before:           ${report.sizeBeforeBytes ?? '(unknown)'}`);
+            console.log(`  Size after:            ${report.sizeAfterBytes ?? '(not compacted)'}`);
+            console.log(`  Bytes saved:           ${report.bytesSaved ?? '(n/a)'}`);
+            console.log(`  Changed live DB:       ${report.changed ? 'yes' : 'no'}`);
+
+            if (report.warnings.length > 0) {
+              console.log('\nWarnings:');
+              for (const warning of report.warnings) {
+                console.log(`  - ${warning}`);
+              }
+            }
+
+            if (report.errors.length > 0) {
+              console.log('\nErrors:');
+              for (const error of report.errors) {
+                console.log(`  - ${error}`);
+              }
+            }
+          }
+          process.exit(report.errors.length > 0 ? 1 : 0);
+        }
+
+        case 'migrate': {
+          const report = await runRepairMigrate({ apply, json, sqliteOnly, chromaOnly });
+          if (json) {
+            console.log(JSON.stringify(report, null, 2));
+          } else {
+            console.log(`\nclaude-mem repair migrate ${report.apply ? '(apply)' : '(preview)'}`);
+            console.log(`  Scope:                 ${report.scope}`);
+            console.log(`  Data dir:              ${report.dataDir}`);
+            console.log(`  DB path:               ${report.paths.dbPath}`);
+            console.log(`  Chroma dir:            ${report.paths.chromaDir}`);
+            console.log(`  Chroma state:          ${report.paths.chromaStatePath}`);
+            console.log(`  Worker running:        ${report.workerRunning ? 'yes' : 'no'}`);
+            console.log(`  SQLite exists:         ${report.sqliteBefore.exists ? 'yes' : 'no'}`);
+            console.log(`  SQLite before:         ${report.sqliteBefore.quickCheck ?? '(not available)'}`);
+            console.log(`  SQLite after:          ${report.sqliteAfter?.quickCheck ?? '(not migrated)'}`);
+            console.log(`  Backup path:           ${report.backupPath ?? '(not created)'}`);
+            console.log(`  SQLite migrated:       ${report.sqliteMigrated ? 'yes' : 'no'}`);
+            console.log(`  Chroma wiped:          ${report.chromaWiped ? 'yes' : 'no'}`);
+            console.log(`  Chroma rebuilt:        ${report.chromaRebuilt ? 'yes' : 'no'}`);
+            console.log(`  Changed state:         ${report.changed ? 'yes' : 'no'}`);
+
+            if (report.warnings.length > 0) {
+              console.log('\nWarnings:');
+              for (const warning of report.warnings) {
+                console.log(`  - ${warning}`);
+              }
+            }
+
+            if (report.errors.length > 0) {
+              console.log('\nErrors:');
+              for (const error of report.errors) {
+                console.log(`  - ${error}`);
+              }
+            }
+          }
+          process.exit(report.errors.length > 0 ? 1 : 0);
+        }
+
+        default: {
+          console.error(`Unknown repair subcommand: ${subcommand ?? '(none)'}`);
+          console.error('Usage: claude-mem repair diagnose [--deep] [--json]');
+          console.error('   or: claude-mem repair compact [--apply] [--json]');
+          console.error('   or: claude-mem repair migrate [--apply] [--sqlite-only|--chroma-only] [--json]');
+          process.exit(1);
+        }
+      }
     }
 
     case '--daemon':

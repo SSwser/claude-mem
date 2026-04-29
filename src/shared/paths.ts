@@ -28,7 +28,7 @@ const _dirname = getDirname();
 // SettingsDefaultsManager.get() handles env > default. For settings file
 // support, we do a one-time synchronous read of the default settings path
 // to check if the user configured a custom DATA_DIR there.
-function resolveDataDir(): string {
+export function resolveDataDir(): string {
   // 1. Environment variable (highest priority) — already handled by get()
   if (process.env.CLAUDE_MEM_DATA_DIR) {
     return process.env.CLAUDE_MEM_DATA_DIR;
