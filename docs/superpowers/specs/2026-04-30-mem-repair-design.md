@@ -27,6 +27,7 @@
 The skill should expose these explicit entry forms:
 
 - `/mem-repair diagnose`
+- `/mem-repair backup`
 - `/mem-repair compact`
 - `/mem-repair migrate`
 
@@ -114,6 +115,12 @@ If the target worker is running or the instance appears actively in use, the ski
 
 This is especially important because repair operations have a different risk profile from search operations. The design should favor refusal and clarity over convenience.
 
+## Backup primitive
+
+The skill exposes a dedicated `/mem-repair backup` command and the runtime exposes `npx claude-mem repair backup [--json]` as an independent primitive. Backup creates a recovery snapshot only and does not modify the live database. It may run while the worker is active, but the warning text must make clear that this is a recovery snapshot, not online maintenance, and that any mutating apply still requires the worker to be stopped.
+
+The runtime continues to create automatic backups inside `compact --apply` and `migrate --apply`. The standalone `backup` command does not replace those automatic backups; it adds an explicit, low-risk operator action.
+
 ## Instance Visibility Requirements
 
 Every user-facing result should clearly identify the target instance.
@@ -129,6 +136,10 @@ The summarized output should always make visible:
 - suggested next action
 
 This requirement exists to reduce ambiguity when users work with isolated profiles, development installs, or multiple claude-mem instances.
+
+## Manual runbook model
+
+The skill must not auto-stop or auto-start the worker, and must not execute `compact --apply` or `migrate --apply` itself. For mutating operations, the skill emits a manual runbook covering: current state, risk summary, manual stop-worker commands, the exact execution command, success criteria, and restore steps. The operator runs the apply command manually after stopping the worker. This preserves the runtime as the single execution surface and gives the operator a complete recovery path.
 
 ## Why This Should Not Mirror mem-search Internally
 
@@ -196,5 +207,7 @@ The minimal complete first implementation should include:
 - instance-context display in all outputs
 - no new repair API surface
 - no support claim for hot apply maintenance
+- an independent `repair backup` runtime primitive plus `/mem-repair backup` skill entry
+- skill emits manual runbook for apply operations rather than executing them
 
 Anything beyond that should be treated as a later expansion, not part of the first delivery.

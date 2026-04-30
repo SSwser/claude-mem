@@ -120,4 +120,40 @@ describe('mem-repair skill contract', () => {
       'backupPath:null',
     ]);
   });
+
+  it('documents the /mem-repair backup command', () => {
+    const content = readSkill();
+    expect(content).toContain('/mem-repair backup');
+  });
+
+  it('emits a manual runbook for mutating actions with required anchors', () => {
+    const content = readSkill();
+    expect(content).toMatch(/manual runbook/i);
+    expect(content).toMatch(/manual stop-worker/i);
+    expect(content).toMatch(/restore steps/i);
+    expect(content).toMatch(/success criteria/i);
+  });
+
+  it('forbids the skill from auto-stopping or auto-starting the worker', () => {
+    const content = readSkill();
+    expect(content).toMatch(/must not auto-stop or auto-start the worker/i);
+  });
+
+  it('requires explicit restore steps for cp <backup> and rm -f WAL/SHM sidecars', () => {
+    const content = readSkill();
+    expect(content).toContain('cp <backup>');
+    expect(content).toMatch(/rm -f[^\n]*-wal[^\n]*-shm/);
+  });
+
+  it('warns that backup while worker is running is a recovery snapshot only', () => {
+    const content = readSkill();
+    expect(content).toMatch(/recovery snapshot only/i);
+  });
+
+  it('lists the execution commands for backup, compact --apply, and migrate --apply', () => {
+    const content = readSkill();
+    expect(content).toContain('npx claude-mem repair backup');
+    expect(content).toContain('npx claude-mem repair compact --apply --json');
+    expect(content).toContain('npx claude-mem repair migrate --apply --json');
+  });
 });

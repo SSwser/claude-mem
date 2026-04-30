@@ -50,6 +50,25 @@ export interface RepairDiagnoseOptions {
   json: boolean;
 }
 
+export interface RepairBackupOptions {
+  json: boolean;
+}
+
+export interface RepairBackupReport {
+  command: 'backup';
+  dataDir: string;
+  paths: RepairResolvedPaths;
+  workerRunning: boolean;
+  sqliteBefore: RepairSqliteReport;
+  backupPath: string | null;
+  backupSizeBytes: number | null;
+  backupQuickCheck: string | null;
+  backupMethod: 'vacuum' | 'copy' | null;
+  created: boolean;
+  warnings: string[];
+  errors: string[];
+}
+
 export interface RepairCompactOptions {
   apply: boolean;
   json: boolean;

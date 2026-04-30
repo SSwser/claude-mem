@@ -65,6 +65,9 @@ run_test() {
 # 1. diagnose (read-only, works even with no data)
 run_test "diagnose" npx claude-mem repair diagnose --json
 
+# 1b. backup (recovery snapshot, no live DB changes)
+run_test "backup" npx claude-mem repair backup --json
+
 # 2. compact (preview — no mutation)
 run_test "compact preview" npx claude-mem repair compact
 
@@ -82,6 +85,17 @@ echo ""
 echo -e "${YELLOW}=== worker-running guard ===${NC}"
 npx claude-mem start
 sleep 2
+
+echo ""
+echo -e "${YELLOW}=== backup while worker running ===${NC}"
+if npx claude-mem repair backup --json 2>&1; then
+  echo -e "  ${GREEN}PASS: backup allowed while worker is running${NC}"
+  PASS=$((PASS + 1))
+else
+  echo -e "  ${RED}FAIL: backup should succeed while worker is running${NC}"
+  FAIL=$((FAIL + 1))
+fi
+
 if npx claude-mem repair compact --apply 2>&1; then
   echo -e "  ${RED}FAIL: compact --apply should have been refused while worker is running${NC}"
   ((FAIL++))

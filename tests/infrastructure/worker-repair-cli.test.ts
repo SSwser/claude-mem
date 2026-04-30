@@ -37,4 +37,27 @@ describe('worker repair CLI route', () => {
     expect(workerServiceSource).toContain('Unknown repair subcommand: ${subcommand ?? \'(none)\'}');
     expect(workerServiceSource).toContain('claude-mem repair migrate [--apply] [--sqlite-only|--chroma-only] [--json]');
   });
+
+  it('routes the backup subcommand', () => {
+    expect(workerServiceSource).toContain("case 'backup': {");
+  });
+
+  it('runs the backup repair handler', () => {
+    expect(workerServiceSource).toContain('const report = await runRepairBackup({ json });');
+  });
+
+  it('prints backup text output fields', () => {
+    expect(workerServiceSource).toContain('claude-mem repair backup');
+    expect(workerServiceSource).toContain('  Backup path:           ${report.backupPath ?? \'(not created)\'}');
+    expect(workerServiceSource).toContain('  Backup quick_check:    ${report.backupQuickCheck ?? \'(unknown)\'}');
+    expect(workerServiceSource).toContain('  Created:               ${report.created ? \'yes\' : \'no\'}');
+  });
+
+  it('documents repair backup usage in unknown-subcommand error', () => {
+    expect(workerServiceSource).toContain('claude-mem repair backup [--json]');
+  });
+
+  it('imports the backup runner', () => {
+    expect(workerServiceSource).toContain("from './infrastructure/repair/backup.js'");
+  });
 });

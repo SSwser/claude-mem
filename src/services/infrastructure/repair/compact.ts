@@ -28,7 +28,12 @@ function removeWalSidecars(dbPath: string): void {
   rmSync(`${dbPath}-shm`, { force: true });
 }
 
-export function createBackup(dbPath: string, backupsDir: string, operation: string = 'compact'): string {
+export interface CreateBackupResult {
+  path: string;
+  method: 'vacuum' | 'copy';
+}
+
+export function createBackup(dbPath: string, backupsDir: string, operation: string = 'compact'): CreateBackupResult {
   ensureBackupsDir(backupsDir);
   const backupPath = path.join(backupsDir, `claude-mem-pre-${operation}-${timestampForFilename()}.db`);
 
@@ -43,12 +48,12 @@ export function createBackup(dbPath: string, backupsDir: string, operation: stri
   }
 
   if (!vacuumFailed) {
-    return backupPath;
+    return { path: backupPath, method: 'vacuum' };
   }
 
   copyFileSync(dbPath, backupPath);
   copyWalSidecars(dbPath, backupPath);
-  return backupPath;
+  return { path: backupPath, method: 'copy' };
 }
 
 async function renameWithRetry(sourcePath: string, destinationPath: string): Promise<void> {
@@ -152,7 +157,7 @@ export async function runRepairCompact(options: RepairCompactOptions): Promise<R
     };
   }
 
-  const backupPath = createBackup(paths.dbPath, paths.backupsDir);
+  const backupPath = createBackup(paths.dbPath, paths.backupsDir).path;
   const compactedPath = path.join(paths.backupsDir, `claude-mem-compacted-${timestampForFilename()}.db`);
 
   try {

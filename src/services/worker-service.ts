@@ -64,6 +64,7 @@ import { adoptMergedWorktrees, adoptMergedWorktreesForAllKnownRepos } from './in
 import { runRepairCompact } from './infrastructure/repair/compact.js';
 import { runRepairDiagnose } from './infrastructure/repair/diagnose.js';
 import { runRepairMigrate } from './infrastructure/repair/migrate.js';
+import { runRepairBackup } from './infrastructure/repair/backup.js';
 
 // Server imports
 import { Server } from './server/Server.js';
@@ -1408,9 +1409,39 @@ async function main() {
           process.exit(report.errors.length > 0 ? 1 : 0);
         }
 
+        case 'backup': {
+          const report = await runRepairBackup({ json });
+          if (json) {
+            console.log(JSON.stringify(report, null, 2));
+          } else {
+            console.log('\nclaude-mem repair backup');
+            console.log(`  Data dir:              ${report.dataDir}`);
+            console.log(`  DB path:               ${report.paths.dbPath}`);
+            console.log(`  Backups dir:           ${report.paths.backupsDir}`);
+            console.log(`  Worker running:        ${report.workerRunning ? 'yes' : 'no'}`);
+            console.log(`  SQLite exists:         ${report.sqliteBefore.exists ? 'yes' : 'no'}`);
+            console.log(`  SQLite quick_check:    ${report.sqliteBefore.quickCheck ?? '(not available)'}`);
+            console.log(`  Backup path:           ${report.backupPath ?? '(not created)'}`);
+            console.log(`  Backup size:           ${report.backupSizeBytes ?? '(unknown)'}`);
+            console.log(`  Backup quick_check:    ${report.backupQuickCheck ?? '(unknown)'}`);
+            console.log(`  Backup method:         ${report.backupMethod ?? '(unknown)'}`);
+            console.log(`  Created:               ${report.created ? 'yes' : 'no'}`);
+            if (report.warnings.length > 0) {
+              console.log('\nWarnings:');
+              for (const warning of report.warnings) console.log(`  - ${warning}`);
+            }
+            if (report.errors.length > 0) {
+              console.log('\nErrors:');
+              for (const error of report.errors) console.log(`  - ${error}`);
+            }
+          }
+          process.exit(report.errors.length > 0 ? 1 : 0);
+        }
+
         default: {
           console.error(`Unknown repair subcommand: ${subcommand ?? '(none)'}`);
-          console.error('Usage: claude-mem repair diagnose [--deep] [--json]');
+          console.error('Usage: claude-mem repair backup [--json]');
+          console.error('   or: claude-mem repair diagnose [--deep] [--json]');
           console.error('   or: claude-mem repair compact [--apply] [--json]');
           console.error('   or: claude-mem repair migrate [--apply] [--sqlite-only|--chroma-only] [--json]');
           process.exit(1);

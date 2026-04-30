@@ -180,7 +180,7 @@ export async function runRepairMigrate(options: RepairMigrateOptions): Promise<R
   let chromaRebuilt = false;
 
   if (shouldMigrateSqlite) {
-    backupPath = createBackup(paths.dbPath, paths.backupsDir, 'migrate');
+    backupPath = createBackup(paths.dbPath, paths.backupsDir, 'migrate').path;
     runSqliteMigrations(paths.dbPath);
     sqliteMigrated = true;
   }
