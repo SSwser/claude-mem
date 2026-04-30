@@ -1,53 +1,18 @@
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { mkdtempSync, rmSync, existsSync, mkdirSync, writeFileSync } from 'fs';
-
-async function removeDirWithRetry(dirPath: string): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    try {
-      rmSync(dirPath, { recursive: true, force: true });
-      return;
-    } catch (error) {
-      if (!(error instanceof Error) || !('code' in error) || (error as NodeJS.ErrnoException).code !== 'EBUSY' || attempt === 19) {
-        throw error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
-    }
-  }
-}
-import { tmpdir } from 'os';
+import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
-import { Database } from 'bun:sqlite';
 import { runRepairDiagnose } from '../../src/services/infrastructure/repair/diagnose.js';
-import { ChromaSyncState } from '../../src/services/sync/ChromaSyncState.js';
-
-function createMinimalDatabase(dbPath: string): void {
-  const db = new Database(dbPath);
-  db.run('CREATE TABLE schema_versions (version INTEGER)');
-  db.run('INSERT INTO schema_versions (version) VALUES (30)');
-  db.run('CREATE TABLE sdk_sessions (id INTEGER PRIMARY KEY)');
-  db.run('CREATE TABLE observations (id INTEGER PRIMARY KEY)');
-  db.run('CREATE TABLE session_summaries (id INTEGER PRIMARY KEY)');
-  db.run('CREATE TABLE user_prompts (id INTEGER PRIMARY KEY)');
-  db.run('CREATE TABLE pending_messages (id INTEGER PRIMARY KEY)');
-  db.close();
-}
+import { createIsolatedRepairEnv } from '../helpers/repair-test-env.js';
 
 describe('runRepairDiagnose', () => {
-  let tmpDataDir: string;
-  let originalDataDir: string | undefined;
+  let env: ReturnType<typeof createIsolatedRepairEnv>;
 
   beforeEach(() => {
-    tmpDataDir = mkdtempSync(path.join(tmpdir(), 'repair-diagnose-'));
-    originalDataDir = process.env.CLAUDE_MEM_DATA_DIR;
-    process.env.CLAUDE_MEM_DATA_DIR = tmpDataDir;
-    ChromaSyncState.resetCache();
+    env = createIsolatedRepairEnv('repair-diagnose-');
   });
 
   afterEach(async () => {
-    ChromaSyncState.resetCache();
-    if (originalDataDir === undefined) delete process.env.CLAUDE_MEM_DATA_DIR;
-    else process.env.CLAUDE_MEM_DATA_DIR = originalDataDir;
-    await removeDirWithRetry(tmpDataDir);
+    await env.cleanup();
   });
 
   it('reports missing sqlite database as an error', async () => {
@@ -61,17 +26,16 @@ describe('runRepairDiagnose', () => {
   });
 
   it('uses canonical data-dir for sqlite and chroma state', async () => {
-    const dbPath = path.join(tmpDataDir, 'claude-mem.db');
-    createMinimalDatabase(dbPath);
+    const dbPath = env.createDb();
 
-    mkdirSync(path.join(tmpDataDir, 'chroma'), { recursive: true });
-    writeFileSync(path.join(tmpDataDir, 'chroma-sync-state.json'), '{}');
+    mkdirSync(path.join(env.tmpDataDir, 'chroma'), { recursive: true });
+    writeFileSync(path.join(env.tmpDataDir, 'chroma-sync-state.json'), '{}');
 
     const report = await runRepairDiagnose({ deep: true, json: true });
 
-    expect(report.dataDir).toBe(tmpDataDir);
+    expect(report.dataDir).toBe(env.tmpDataDir);
     expect(report.paths.dbPath).toBe(dbPath);
-    expect(report.paths.chromaStatePath).toBe(path.join(tmpDataDir, 'chroma-sync-state.json'));
+    expect(report.paths.chromaStatePath).toBe(path.join(env.tmpDataDir, 'chroma-sync-state.json'));
     expect(report.sqlite.exists).toBe(true);
     expect(report.sqlite.schemaVersion).toBe(30);
     expect(report.sqlite.missingTables).toEqual([]);
@@ -83,9 +47,8 @@ describe('runRepairDiagnose', () => {
   });
 
   it('flags invalid chroma state json as a warning', async () => {
-    const dbPath = path.join(tmpDataDir, 'claude-mem.db');
-    createMinimalDatabase(dbPath);
-    writeFileSync(path.join(tmpDataDir, 'chroma-sync-state.json'), '{bad json');
+    env.createDb();
+    writeFileSync(path.join(env.tmpDataDir, 'chroma-sync-state.json'), '{bad json');
 
     const report = await runRepairDiagnose({ deep: false, json: false });
 
@@ -95,11 +58,10 @@ describe('runRepairDiagnose', () => {
   });
 
   it('does not create chroma state as a side effect', async () => {
-    const dbPath = path.join(tmpDataDir, 'claude-mem.db');
-    createMinimalDatabase(dbPath);
+    env.createDb();
 
-    expect(existsSync(path.join(tmpDataDir, 'chroma-sync-state.json'))).toBe(false);
+    expect(existsSync(path.join(env.tmpDataDir, 'chroma-sync-state.json'))).toBe(false);
     await runRepairDiagnose({ deep: false, json: false });
-    expect(existsSync(path.join(tmpDataDir, 'chroma-sync-state.json'))).toBe(false);
+    expect(existsSync(path.join(env.tmpDataDir, 'chroma-sync-state.json'))).toBe(false);
   });
 });
