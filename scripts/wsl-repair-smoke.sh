@@ -55,10 +55,10 @@ run_test() {
   echo "  Running: $*"
   if "$@"; then
     echo -e "  ${GREEN}PASS${NC}"
-    ((PASS++))
+    PASS=$((PASS + 1))
   else
     echo -e "  ${RED}FAIL (exit code $?)${NC}"
-    ((FAIL++))
+    FAIL=$((FAIL + 1))
   fi
 }
 
