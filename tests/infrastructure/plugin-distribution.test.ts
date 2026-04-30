@@ -14,14 +14,15 @@ const projectRoot = path.resolve(__dirname, '../..');
  * Prevents issue #1187 (missing skills/ directory after install).
  */
 describe('Plugin Distribution - Skills', () => {
-  const skillPath = path.join(projectRoot, 'plugin/skills/mem-search/SKILL.md');
+  const memSearchSkillPath = path.join(projectRoot, 'plugin/skills/mem-search/SKILL.md');
+  const memRepairSkillPath = path.join(projectRoot, 'plugin/skills/mem-repair/SKILL.md');
 
   it('should include plugin/skills/mem-search/SKILL.md', () => {
-    expect(existsSync(skillPath)).toBe(true);
+    expect(existsSync(memSearchSkillPath)).toBe(true);
   });
 
-  it('should have valid YAML frontmatter with name and description', () => {
-    const content = readFileSync(skillPath, 'utf-8');
+  it('should have valid YAML frontmatter with name and description for mem-search', () => {
+    const content = readFileSync(memSearchSkillPath, 'utf-8');
 
     // Must start with YAML frontmatter
     expect(content.startsWith('---\n')).toBe(true);
@@ -36,11 +37,28 @@ describe('Plugin Distribution - Skills', () => {
   });
 
   it('should reference the 3-layer search workflow', () => {
-    const content = readFileSync(skillPath, 'utf-8');
+    const content = readFileSync(memSearchSkillPath, 'utf-8');
     // The skill must document the search → timeline → get_observations workflow
     expect(content).toContain('search');
     expect(content).toContain('timeline');
     expect(content).toContain('get_observations');
+  });
+
+  it('should include plugin/skills/mem-repair/SKILL.md', () => {
+    expect(existsSync(memRepairSkillPath)).toBe(true);
+  });
+
+  it('should have valid YAML frontmatter with mem-repair name and description', () => {
+    const content = readFileSync(memRepairSkillPath, 'utf-8');
+
+    expect(content.startsWith('---\n')).toBe(true);
+
+    const frontmatterEnd = content.indexOf('\n---\n', 4);
+    expect(frontmatterEnd).toBeGreaterThan(0);
+
+    const frontmatter = content.slice(4, frontmatterEnd);
+    expect(frontmatter).toContain('name: mem-repair');
+    expect(frontmatter).toContain('description:');
   });
 });
 
@@ -49,6 +67,7 @@ describe('Plugin Distribution - Required Files', () => {
     'plugin/hooks/hooks.json',
     'plugin/.claude-plugin/plugin.json',
     'plugin/skills/mem-search/SKILL.md',
+    'plugin/skills/mem-repair/SKILL.md',
   ];
 
   for (const filePath of requiredFiles) {
@@ -123,7 +142,7 @@ describe('Plugin Distribution - package.json Files Field', () => {
     const packageJsonPath = path.join(projectRoot, 'package.json');
     const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
     expect(packageJson.files).toBeDefined();
-    expect(packageJson.files).toContain('plugin');
+    expect(packageJson.files).toContain('plugin/skills');
   });
 });
 
@@ -134,6 +153,7 @@ describe('Plugin Distribution - Build Script Verification', () => {
 
     // Build script must check for critical distribution files
     expect(content).toContain('plugin/skills/mem-search/SKILL.md');
+    expect(content).toContain('plugin/skills/mem-repair/SKILL.md');
     expect(content).toContain('plugin/hooks/hooks.json');
     expect(content).toContain('plugin/.claude-plugin/plugin.json');
   });
