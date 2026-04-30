@@ -54,11 +54,13 @@ ${pc.bold('Runtime Commands')} (requires Bun, delegates to installed plugin):
   ${pc.cyan('npx claude-mem search <query>')}       Search observations
   ${pc.cyan('npx claude-mem adopt [--dry-run] [--branch <name>]')}    Stamp merged worktrees into parent project
   ${pc.cyan('npx claude-mem cleanup [--dry-run]')}    Run one-time v12.4.3 pollution cleanup (or preview counts)
+  ${pc.cyan('npx claude-mem transcript watch')}     Start transcript watcher
+
+${pc.bold('Repair Commands')} (maintenance operations; apply modes may require the worker to be stopped):
   ${pc.cyan('npx claude-mem repair backup [--json]')}    Create a SQLite recovery snapshot (no live DB changes)
   ${pc.cyan('npx claude-mem repair diagnose [--deep] [--json]')}    Inspect SQLite and Chroma repair readiness
   ${pc.cyan('npx claude-mem repair compact [--apply] [--json]')}    Preview or compact the live SQLite database
   ${pc.cyan('npx claude-mem repair migrate [--apply] [--sqlite-only|--chroma-only] [--json]')}    Repair SQLite schema and rebuild Chroma state
-  ${pc.cyan('npx claude-mem transcript watch')}     Start transcript watcher
 
 ${pc.bold('IDE Identifiers')}:
   claude-code, cursor, gemini-cli, opencode, openclaw,
@@ -169,6 +171,19 @@ async function main(): Promise<void> {
     case 'repair': {
       const subCommand = args[1]?.toLowerCase();
       if (!subCommand) {
+        console.error(`claude-mem repair — maintenance and recovery tools`);
+        console.error('');
+        console.error('Commands:');
+        console.error(`  backup      Create a SQLite recovery snapshot (no live DB changes)`);
+        console.error(`  diagnose    Inspect SQLite and Chroma repair readiness`);
+        console.error(`  compact     Preview or compact the live SQLite database`);
+        console.error(`  migrate     Repair SQLite schema and rebuild Chroma state`);
+        console.error('');
+        console.error('Notes:');
+        console.error(`  - diagnose is read-only`);
+        console.error(`  - compact and migrate default to preview mode`);
+        console.error(`  - apply modes may require the worker to be stopped`);
+        console.error('');
         console.error(`Usage: npx claude-mem repair backup [--json]`);
         console.error(`   or: npx claude-mem repair diagnose [--deep] [--json]`);
         console.error(`   or: npx claude-mem repair compact [--apply] [--json]`);
